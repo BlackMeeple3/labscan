@@ -110,7 +110,7 @@ const css = `
   .prop-item.on { border-color: #4f8ef7; background: #1e2540; }
   .prop-check { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #2e3350; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; }
   .prop-item.on .prop-check { background: #4f8ef7; border-color: #4f8ef7; color: #fff; }
-  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2ecc71; color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 13px; font-weight: 600; z-index: 999; white-space: nowrap; animation: tIn 0.2s ease, tOut 0.2s ease 1.6s forwards; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2ecc71; color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 13px; font-weight: 600; z-index: 999; white-space: nowrap; pointer-events: none; animation: tIn 0.2s ease, tOut 0.2s ease 1.6s forwards; }
   @keyframes tIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } }
   @keyframes tOut { to { opacity: 0; } }
   .fab { position: fixed; bottom: 24px; right: 20px; width: 56px; height: 56px; border-radius: 50%; background: #4f8ef7; border: none; color: #fff; font-size: 24px; cursor: pointer; z-index: 50; box-shadow: 0 4px 20px rgba(79,142,247,0.4); display: flex; align-items: center; justify-content: center; }
@@ -240,8 +240,18 @@ async function loadUserCampioni(userName, onlyToday = false) {
     if (!onlyToday && data && data.length === 300) {
       alert("Attenzione: sono stati caricati i 300 campioni più recenti. Potrebbero essercene altri nel database.");
     }
-    return (data || []).map(r => ({ id: r.id, code: r.codice_id, rawText: r.descrizione_campione, richiedente: r.richiedente, codice_analisi: r.codice_analisi, analisi: r.analisi ? r.analisi.trim() : null, prep_qm: r.prep_qm, valore: r.valore, nota_param: r.nota_param, tipologia_prova: r.tipologia_prova, tipologia_analisi: r.tipologia_analisi, data: { pesata: r.pesata || "", pesata2: r.pesata2 || "", pesata3: r.pesata3 || "", grammatura: r.grammatura || "", tipo_campione: r.tipo_campione || null, superficie: r.superficie || "", allestimento: r.modalita_allestimento || null, volume: r.volume_peso || "", articoli: r.numero_articoli || "", stufa: r.stufa || null, inizio_contatto: r.inizio_contatto || "", ot: r.ot || "", note: r.note_oggetti || "" } }));
+    return (data || []).map(r => { const [p1, p2, p3] = splitPesate(r.pesata, r.pesata2, r.pesata3); return ({ id: r.id, code: r.codice_id, rawText: r.descrizione_campione, richiedente: r.richiedente, codice_analisi: r.codice_analisi, analisi: r.analisi ? r.analisi.trim() : null, prep_qm: r.prep_qm, valore: r.valore, nota_param: r.nota_param, tipologia_prova: r.tipologia_prova, tipologia_analisi: r.tipologia_analisi, data: { pesata: p1, pesata2: p2, pesata3: p3, grammatura: r.grammatura || "", tipo_campione: r.tipo_campione || null, superficie: r.superficie || "", allestimento: r.modalita_allestimento || null, volume: r.volume_peso || "", articoli: r.numero_articoli || "", stufa: r.stufa || null, inizio_contatto: r.inizio_contatto || "", ot: r.ot || "", note: r.note_oggetti || "" } }); });
   } catch (_) { return []; }
+}
+
+// Repliche caricate tutte nella pesata 1 (es. "1.9275;2.0359"): dividile in pesata 1/2/3
+function splitPesate(p1, p2, p3) {
+  const vals = (p1 && !p2 && !p3) ? (String(p1).match(/\d+(?:[.,]\d+)?/g) || []) : [];
+  if (vals.length > 1) {
+    const n = vals.map(v => v.replace(",", ".")).filter(v => parseFloat(v) !== 0);
+    return [n[0] || "", n[1] || "", n[2] || ""];
+  }
+  return [p1 || "", p2 || "", p3 || ""];
 }
 
 function normNum(v) {
@@ -621,7 +631,7 @@ function CompileOverlay({ sample, onSave, onClose, onDelete, allSamples }) {
   const [currentConfirm, setCurrentConfirm] = useState(null);
   const [defaultConfirm, setDefaultConfirm] = useState(null);
   const [openRep, setOpenRep] = useState(false);
-  const [propagateFields, setPropagateFields] = useState({ pesata: true, nota: false });
+  const [propagateFields, setPropagateFields] = useState({ pesata: true, nota: true });
 
   // QM section open by default if tipologia_analisi is QM, else MS open
   const tipAN = (sample.tipologia_analisi || "").trim();
@@ -659,23 +669,21 @@ function CompileOverlay({ sample, onSave, onClose, onDelete, allSamples }) {
 
   function saveAndPropagate() { onSave([{ id: sample.id, data: { ...d } }]); setPhase("propagate"); }
 
+  // Campi da copiare con "Applica ad altri", in base alle spunte.
+  // Valgono sia per i campioni vuoti sia per quelli già compilati.
+  const campiScelti = () => [
+    ...(propagateFields.pesata ? ["pesata", "pesata2", "pesata3", "grammatura", "tipo_campione"] : []),
+    ...(propagateFields.nota ? ["note"] : []),
+  ];
+
   function applyPropagation() {
     if (!selected.length) { onClose(); return; }
     const targets = selected.map(id => allSamples.find(s => s.id === id)).filter(Boolean);
 
-    // Build partial data based on selected fields
+    // Copia solo i campi spuntati in "Cosa vuoi copiare?"
     function buildPartialData(targetData) {
       const partial = { ...targetData };
-      if (propagateFields.pesata) {
-        partial.pesata = d.pesata;
-        partial.pesata2 = d.pesata2;
-        partial.pesata3 = d.pesata3;
-        partial.grammatura = d.grammatura;
-        partial.tipo_campione = d.tipo_campione;
-      }
-      if (propagateFields.nota) {
-        partial.note = d.note;
-      }
+      for (const k of campiScelti()) partial[k] = d[k];
       return partial;
     }
 
@@ -687,7 +695,7 @@ function CompileOverlay({ sample, onSave, onClose, onDelete, allSamples }) {
   function handleFieldConfirm(fieldOverrides) {
     // fieldOverrides = { pesata: true, volume: false, ... } — true means overwrite
     const newData = { ...currentConfirm.data };
-    Object.keys(d).forEach(k => {
+    campiScelti().forEach(k => {
       const srcVal = d[k];
       const dstVal = currentConfirm.data?.[k];
       // Always write if destination empty
@@ -734,18 +742,19 @@ function CompileOverlay({ sample, onSave, onClose, onDelete, allSamples }) {
 
   if (phase === "confirm" && currentConfirm) {
     // Find fields that differ and are both non-empty
-    const conflictFields = Object.keys(FIELD_LABELS).filter(k => {
+    const conflictFields = campiScelti().filter(k => {
       const src = d[k]; const dst = currentConfirm.data?.[k];
       return src && dst && src !== dst;
     });
     // Fields that will always be written (dst empty)
-    const autoFields = Object.keys(FIELD_LABELS).filter(k => {
+    const autoFields = campiScelti().filter(k => {
       const src = d[k]; const dst = currentConfirm.data?.[k];
       return src && !dst;
     });
 
     return (
       <FieldConfirmOverlay
+        key={currentConfirm.id} // nuovo campione = spunte ripartono da zero (tutte attive)
         sample={currentConfirm}
         conflictFields={conflictFields}
         autoFields={autoFields}
@@ -874,7 +883,7 @@ function CompileOverlay({ sample, onSave, onClose, onDelete, allSamples }) {
 
       {/* Tipo campione */}
       <div>
-        <div className="field-label">Tipo campione</div>
+        <div className="field-label">Tipo campione <span style={{ fontSize: 10, color: "#7a8099" }}>(auto su stesso ID)</span></div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {["-", "Tappo/Oggetto", "Contenitore ≥500ml"].map(t => (
             <div key={t}
@@ -1063,28 +1072,34 @@ export default function App() {
 
   async function handleSave(updates) {
     const m = new Map(updates.map(u => [u.id, u.data]));
-    const autoByCode = new Map(); // grammatura + tipo_campione auto-propagated by code
+    // Copiati in automatico su tutte le analisi con lo stesso ID: grammatura e tipo_campione
+    // (le note NO: si copiano solo con "Applica ad altri")
+    const autoByCode = new Map();
+    const touched = new Set(); // id dei campioni effettivamente modificati
     let nextSamples = [];
 
     setSamples(prev => {
       for (const u of updates) {
-        const s = prev.find(x => x.id === u.id) || (u.id.includes("|") ? { code: u.id.split("|")[0] } : null);
+        const s = prev.find(x => x.id === u.id)
+          || prev.find(x => x.code && x.analisi && (x.code + "|" + x.analisi) === u.id) // gruppo: usa un membro
+          || (u.id.includes("|") ? { code: u.id.split("|")[0] } : null);
         if (s?.code) {
-          const existing = autoByCode.get(s.code) || {};
-          if (u.data?.grammatura) existing.grammatura = u.data.grammatura;
-          if (u.data?.tipo_campione) existing.tipo_campione = u.data.tipo_campione;
-          autoByCode.set(s.code, existing);
+          const auto = autoByCode.get(s.code) || {};
+          if (u.data?.grammatura) auto.grammatura = u.data.grammatura;
+          if (u.data?.tipo_campione) auto.tipo_campione = u.data.tipo_campione;
+          autoByCode.set(s.code, auto);
         }
       }
       nextSamples = prev.map(s => {
-        if (m.has(s.id)) return { ...s, data: { ...s.data, ...m.get(s.id) } };
-        if (s.code && s.analisi && m.has(s.code + "|" + s.analisi)) return { ...s, data: { ...s.data, ...m.get(s.code + "|" + s.analisi) } };
-        // Auto-propagate grammatura and tipo_campione to all same-code samples
+        if (m.has(s.id)) { touched.add(s.id); return { ...s, data: { ...s.data, ...m.get(s.id) } }; }
+        if (s.code && s.analisi && m.has(s.code + "|" + s.analisi)) { touched.add(s.id); return { ...s, data: { ...s.data, ...m.get(s.code + "|" + s.analisi) } }; }
+        // Stesso ID: copia grammatura e tipo campione
         if (s.code && autoByCode.has(s.code)) {
           const auto = autoByCode.get(s.code);
-          const changed = (auto.grammatura && s.data?.grammatura !== auto.grammatura)
-            || (auto.tipo_campione && s.data?.tipo_campione !== auto.tipo_campione);
-          if (changed) return { ...s, data: { ...s.data, ...auto } };
+          const patch = {};
+          if (auto.grammatura && s.data?.grammatura !== auto.grammatura) patch.grammatura = auto.grammatura;
+          if (auto.tipo_campione && s.data?.tipo_campione !== auto.tipo_campione) patch.tipo_campione = auto.tipo_campione;
+          if (Object.keys(patch).length) { touched.add(s.id); return { ...s, data: { ...s.data, ...patch } }; }
         }
         return s;
       });
@@ -1093,10 +1108,7 @@ export default function App() {
 
     await new Promise(r => setTimeout(r, 50));
     for (const s of nextSamples) {
-      const changed = m.has(s.id)
-        || (s.code && s.analisi && m.has(s.code + "|" + s.analisi))
-        || (s.code && autoByCode.has(s.code));
-      if (changed) await upsertCampione(currentUser, s);
+      if (touched.has(s.id)) await upsertCampione(currentUser, s);
     }
     showToast("Salvato ✓");
   }
