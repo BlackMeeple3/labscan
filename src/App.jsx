@@ -210,7 +210,7 @@ function groupSamples(samples) {
           tipologia_analisi: s.tipologia_analisi,
           valore: s.valore, nota_param: s.nota_param, prep_qm: s.prep_qm,
           codiciAnalisi: [], tipiProva: [], members: [],
-          data: hasAnyData(s.data) ? { ...s.data } : null,
+          data: null, _dataFrom: null,
         };
         groups.set(key, g); result.push(g);
       }
@@ -218,7 +218,10 @@ function groupSamples(samples) {
       g.members.push(s);
       if (s.codice_analisi && !g.codiciAnalisi.includes(s.codice_analisi)) g.codiciAnalisi.push(s.codice_analisi);
       if (s.tipologia_prova && !g.tipiProva.includes(s.tipologia_prova)) g.tipiProva.push(s.tipologia_prova);
-      if (!g.data && hasAnyData(s.data)) g.data = { ...s.data };
+      // Dati del gruppo = quelli del campione aggiornato più di recente (mai una copia vecchia)
+      if (hasAnyData(s.data) && (!g._dataFrom || (s.updated_at || "") > (g._dataFrom.updated_at || ""))) {
+        g.data = { ...s.data }; g._dataFrom = s;
+      }
     } else {
       result.push({ ...s, type: "single" });
     }
@@ -240,7 +243,7 @@ async function loadUserCampioni(userName, onlyToday = false) {
     if (!onlyToday && data && data.length === 300) {
       alert("Attenzione: sono stati caricati i 300 campioni più recenti. Potrebbero essercene altri nel database.");
     }
-    return (data || []).map(r => { const [p1, p2, p3] = splitPesate(r.pesata, r.pesata2, r.pesata3); return ({ id: r.id, code: r.codice_id, rawText: r.descrizione_campione, richiedente: r.richiedente, codice_analisi: r.codice_analisi, analisi: r.analisi ? r.analisi.trim() : null, prep_qm: r.prep_qm, valore: r.valore, nota_param: r.nota_param, tipologia_prova: r.tipologia_prova, tipologia_analisi: r.tipologia_analisi, data: { pesata: p1, pesata2: p2, pesata3: p3, grammatura: r.grammatura || "", tipo_campione: r.tipo_campione || null, superficie: r.superficie || "", allestimento: r.modalita_allestimento || null, volume: r.volume_peso || "", articoli: r.numero_articoli || "", stufa: r.stufa || null, inizio_contatto: r.inizio_contatto || "", ot: r.ot || "", note: r.note_oggetti || "" } }); });
+    return (data || []).map(r => { const [p1, p2, p3] = splitPesate(r.pesata, r.pesata2, r.pesata3); return ({ id: r.id, updated_at: r.updated_at || r.created_at || "", code: r.codice_id, rawText: r.descrizione_campione, richiedente: r.richiedente, codice_analisi: r.codice_analisi, analisi: r.analisi ? r.analisi.trim() : null, prep_qm: r.prep_qm, valore: r.valore, nota_param: r.nota_param, tipologia_prova: r.tipologia_prova, tipologia_analisi: r.tipologia_analisi, data: { pesata: p1, pesata2: p2, pesata3: p3, grammatura: r.grammatura || "", tipo_campione: r.tipo_campione || null, superficie: r.superficie || "", allestimento: r.modalita_allestimento || null, volume: r.volume_peso || "", articoli: r.numero_articoli || "", stufa: r.stufa || null, inizio_contatto: r.inizio_contatto || "", ot: r.ot || "", note: r.note_oggetti || "" } }); });
   } catch (_) { return []; }
 }
 
@@ -1255,8 +1258,8 @@ export default function App() {
                       style={{ background: selectMode ? "#4f8ef7" : "#22263a", color: selectMode ? "#fff" : "#7a8099", border: "1px solid #2e3350" }}>
                       {selectMode ? "✕ Annulla" : "☑ Seleziona"}
                     </button>
-                    <button className="btn-sm" title="Aggiorna posizioni scaffale"
-                      onClick={() => { const ids = [...new Set(samples.map(s => s.code).filter(Boolean))]; fetchScaffali(ids).then(map => setScaffaleMap(map)); }}
+                    <button className="btn-sm" title="Ricarica campioni e posizioni scaffale"
+                      onClick={() => { setSelectMode(false); setSelectIds(new Set()); setReloadKey(k => k + 1); }}
                       style={{ background: "#22263a", color: "#7a8099", border: "1px solid #2e3350" }}>🔄</button>
                   </div>
                 </div>
