@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { supabase, SUPABASE_CONFIGURED, getAvatarUrl } from "./supabase.js";
+import { supabase, SUPABASE_CONFIGURED, getAvatarUrl, AVATAR_EXTS } from "./supabase.js";
 
 // Utenti dell'app: devono coincidere con i nomi usati dalle macro Excel (user_name)
 const APP_USERS = ["Fra", "Alby", "AJ"];
@@ -992,14 +992,17 @@ function UnificaOverlay({ overlay, onSave, onClose }) {
 // ── Main App ──────────────────────────────────────────────────────────────────
 // ── Selezione utente ──────────────────────────────────────────────────────────
 function UserAvatar({ name, size = 96 }) {
-  const [broken, setBroken] = useState(false);
-  const url = getAvatarUrl(name);
+  // prova Nome.jpg, poi Nome.webp, poi Nome.png; se nessuna esiste mostra le iniziali
+  const [tentativo, setTentativo] = useState(0);
+  const exts = AVATAR_EXTS || ["jpg"];
+  const broken = tentativo >= exts.length;
+  const url = broken ? "" : getAvatarUrl(name, exts[tentativo]);
   if (!url || broken) return (
     <div style={{ width: size, height: size, borderRadius: "50%", background: "#22263a", border: "2px solid #2e3350", display: "flex", alignItems: "center", justifyContent: "center", fontSize: Math.round(size * 0.42), fontWeight: 700, color: "#4f8ef7", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0 }}>
       {name.length <= 2 ? name.toUpperCase() : name[0]}
     </div>
   );
-  return <img src={url} alt={name} onError={() => setBroken(true)} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "2px solid #2e3350", display: "block", flexShrink: 0 }} />;
+  return <img key={url} src={url} alt={name} onError={() => setTentativo(t => t + 1)} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "2px solid #2e3350", display: "block", flexShrink: 0 }} />;
 }
 
 function UserSelectScreen({ onSelect }) {
