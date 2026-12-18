@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { supabase, SUPABASE_CONFIGURED, getAvatarUrl } from "./supabase.js";
 
 // Utenti dell'app: devono coincidere con i nomi usati dalle macro Excel (user_name)
-const APP_USERS = ["Fra", "Alby"];
+const APP_USERS = ["Fra", "Alby", "AJ"];
 
 const SHELF_URL = "https://vkbococuppstxocdlpvl.supabase.co/rest/v1/campioni";
 const SHELF_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZrYm9jb2N1cHBzdHhvY2RscHZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1NzM0MjYsImV4cCI6MjA5NjE0OTQyNn0.fy8wsukcKANBOBPlHDXxlXKHXoml2A7jfcsbdOtTsCo";
@@ -996,23 +996,27 @@ function UserAvatar({ name, size = 96 }) {
   const url = getAvatarUrl(name);
   if (!url || broken) return (
     <div style={{ width: size, height: size, borderRadius: "50%", background: "#22263a", border: "2px solid #2e3350", display: "flex", alignItems: "center", justifyContent: "center", fontSize: Math.round(size * 0.42), fontWeight: 700, color: "#4f8ef7", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0 }}>
-      {name[0]}
+      {name.length <= 2 ? name.toUpperCase() : name[0]}
     </div>
   );
   return <img src={url} alt={name} onError={() => setBroken(true)} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "2px solid #2e3350", display: "block", flexShrink: 0 }} />;
 }
 
 function UserSelectScreen({ onSelect }) {
+  // con più di 2 utenti foto più piccole, così stanno su una riga anche sul telefono
+  const molti = APP_USERS.length > 2;
+  const avatarSize = molti ? 72 : 96;
   return (
     <div className="screen" style={{ justifyContent: "center", alignItems: "center", gap: 28 }}>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontSize: 20, fontWeight: 700, fontFamily: "'JetBrains Mono'", color: "#4f8ef7" }}>LAB·SCAN</div>
         <div style={{ fontSize: 14, color: "#7a8099", marginTop: 6 }}>Chi sei?</div>
       </div>
-      <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: molti ? 10 : 16, justifyContent: "center", flexWrap: "wrap" }}>
         {APP_USERS.map(name => (
-          <button key={name} className="user-pick" onClick={() => onSelect(name)}>
-            <UserAvatar name={name} size={96} />
+          <button key={name} className="user-pick" onClick={() => onSelect(name)}
+            style={molti ? { padding: "14px 12px", fontSize: 15 } : undefined}>
+            <UserAvatar name={name} size={avatarSize} />
             <span>{name}</span>
           </button>
         ))}
