@@ -10,7 +10,10 @@ export const supabase = SUPABASE_CONFIGURED
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
-export function getAvatarUrl(name) {
+// Foto utente nel bucket "avatars": Nome.jpg, Nome.webp o Nome.png
+export const AVATAR_EXTS = ["jpg", "webp", "png"];
+
+export function getAvatarUrl(name, ext = "jpg") {
   if (!SUPABASE_CONFIGURED) return "";
-  return `${SUPABASE_URL}/storage/v1/object/public/avatars/${name}.jpg`;
+  return `${SUPABASE_URL}/storage/v1/object/public/avatars/${encodeURIComponent(name)}.${ext}`;
 }
